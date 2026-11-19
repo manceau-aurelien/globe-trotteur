@@ -1,5 +1,5 @@
 /* Globe-Trotteur — fonctionne hors ligne (solo et entraînement) */
-const CACHE = 'globe-trotteur-v1.1';
+const CACHE = 'globe-trotteur-v1.2';
 const CORE = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'data/countries.js', 'data/shapes.js', 'data/geo.js', 'data/world.js',

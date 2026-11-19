@@ -5,6 +5,9 @@
 const VERSION = 2;           // protocole réseau : à augmenter si les messages changent
 // Nouveautés affichées sur l'accueil (la plus récente en premier)
 const CHANGELOG = [
+  { v: '1.2', date: '19 novembre 2026', items: [
+    '🗺️ La carte reste visible pendant les indices : on suit le plateau et les pions tout au long de la manche.',
+  ] },
   { v: '1.1', date: '19 novembre 2026', items: [
     '▶ Bouton « Indice suivant » : faites tomber l\'indice sans attendre (en ligne, quand tout le monde l\'a demandé).',
     '⏭ Bouton « Je passe » quand vous séchez. En entraînement, on passe directement à la réponse.',

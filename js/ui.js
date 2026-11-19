@@ -568,7 +568,7 @@ const App = {
       <p><b>Chiffres</b> (population, superficie, altitude) : réponse validée à ±20 %.</p>
       <p><b>Fautes de frappe :</b> tolérées, et le jeu vous montre la bonne orthographe.</p>
       <p><b>Rattrapage :</b> si vous n'avez pas trouvé, touchez la carte là où se trouve le pays. À moins de 400 km : +1 case.</p>
-      <p><b>La carte</b> n'a ni frontières ni noms, et elle est floutée pendant les indices : pas de triche possible !</p>
+      <p><b>La carte</b> n'a ni frontières ni noms : elle ne donne aucun indice, vous pouvez la regarder pendant que vous cherchez.</p>
       <p class="hint">Sources : cartes Natural Earth (domaine public) ; pays, capitales et frontières : mledoze/countries (ODbL) ;
       drapeaux : flag-icons (MIT) ; population : Banque mondiale (CC BY 4.0) ; points culminants : Wikipédia (CC BY-SA).</p>`);
   },

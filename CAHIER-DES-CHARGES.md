@@ -29,7 +29,7 @@ Une fois la configuration validée, **rien ne change jusqu'à la fin de la parti
 - Longueur réglable : **Court (40 cases)**, **Normal (60)**, **Long (90)**.
 - **La carte ne doit donner aucun indice** :
   - elle n'affiche ni frontières ni noms, seulement les côtes et le chemin ;
-  - pendant une question, elle est floutée sous le panneau d'indices. Sans ça, on pourrait comparer la silhouette avec la carte.
+  - elle reste visible pendant les indices (v1.2) : on n'a pas le temps de comparer la silhouette avec les côtes, et la partie est plus agréable à suivre.
 - **À la fin de chaque manche**, le pays s'allume sur la carte, puis reste marqué d'une petite épingle : verte s'il a été trouvé, rouge sinon.
 - En cas d'arrivée simultanée, gagne celui qui dépasse le plus la ligne d'arrivée. S'il y a encore égalité, gagne celui qui a répondu le plus vite dans la dernière manche.
 

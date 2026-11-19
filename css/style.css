@@ -118,9 +118,6 @@ body[data-screen="game"] { overflow: hidden; }
 @keyframes pulse { 50% { transform: scale(1.15); opacity: .6; } }
 .loc-dot { stroke: #fff; stroke-width: 1.2; }
 .locating { cursor: crosshair; }
-.board-veil { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #fff; font-weight: 600; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); pointer-events: none; }
-#s-game.clues .board-svg { filter: blur(8px) saturate(.5) brightness(.8); }
-#s-game.clues .board-veil { display: flex; }
 .locate-tip { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 99px; font-weight: 600; box-shadow: var(--shadow); width: max-content; max-width: 92%; text-align: center; pointer-events: none; animation: bob 1.2s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translate(-50%, 3px); } }
 .feed { position: absolute; left: 20px; bottom: 20px; display: flex; flex-direction: column-reverse; gap: 4px; max-width: min(420px, 55vw); pointer-events: none; z-index: 3; }
