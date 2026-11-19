@@ -8,6 +8,7 @@ const TRAIN_MODES = {
   chrono:  { label: 'Contre-la-montre',  icon: '⏱️', desc: '3 minutes pour marquer un maximum de points.' },
   revision:{ label: 'Révision intelligente', icon: '🧠', desc: 'Les pays que vous maîtrisez le moins, et ceux à revoir, reviennent plus souvent. Sans fin.' },
   noires:  { label: 'Mes bêtes noires',  icon: '🐈‍⬛', desc: 'Uniquement les pays que vous ratez le plus.' },
+  rates:   { label: 'Révision des ratés', icon: '🔁', desc: 'Les pays ratés à la dernière partie.', hidden: true },
 };
 
 function mastery(target) { const m = App.save.m; return m[target] = m[target] || {}; }
@@ -39,9 +40,9 @@ function srsPicker(target, pool) {
   };
 }
 
-function startTraining(kind, cfg) {
+function startTraining(kind, cfg, codes) {
   cfg = fixOrder(JSON.parse(JSON.stringify(cfg)));
-  let pool = poolFor(cfg);
+  let pool = codes && codes.length ? codes.slice() : poolFor(cfg);
   if (kind === 'noires') {
     pool = weakList(cfg.target, pool).slice(0, 25);
     if (!pool.length) { toast('Pas encore de bêtes noires pour cette information : jouez d\'abord quelques parties !'); return; }
@@ -49,6 +50,7 @@ function startTraining(kind, cfg) {
   if (!pool.length) { toast('Aucun pays ne correspond à ces filtres.', true); return; }
   const train = { kind };
   if (kind === 'session') train.rounds = 10;
+  if (kind === 'rates') train.rounds = pool.length;
   if (kind === 'chrono') train.endAt = Date.now() + 180000;
   if (kind === 'revision' || kind === 'noires') { const p = srsPicker(cfg.target, pool); train.pick = () => p(); }
   App.startLocalGame(cfg, [{ id: 'me', name: App.save.name || 'Moi', kind: 'human' }], { mode: 'train', train, deck: pool });

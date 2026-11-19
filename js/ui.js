@@ -104,6 +104,13 @@ const App = {
   renderHome() {
     $('#h-name').value = this.save.name || '';
     $('#h-sound').textContent = this.save.sound ? '🔊 Son' : '🔇 Son coupé';
+    $('#h-news').classList.toggle('unseen', this.save.seenVersion !== APP_VERSION);
+    $('#h-ver').textContent = 'v' + APP_VERSION;
+  },
+  news() {
+    modal(`<h2>🆕 Nouveautés</h2>${CHANGELOG.map(c => `<h3>Version ${c.v} <small class="muted">· ${c.date}</small></h3>
+      <ul class="news">${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('')}`);
+    this.save.seenVersion = APP_VERSION; saveApp(); this.renderHome();
   },
   needName() {
     const n = $('#h-name').value.trim();
@@ -254,13 +261,16 @@ const App = {
     if (NET.mode === 'guest') {
       if (kind === 'ans') guestSend({ t: 'ans', p: payload });
       if (kind === 'loc') guestSend({ t: 'loc', lon: payload.lon, lat: payload.lat });
-      if (kind === 'ready') guestSend({ t: 'ready' });
+      if (kind === 'ready' || kind === 'pass' || kind === 'next' || kind === 'skiploc') guestSend({ t: kind });
       return;
     }
     const G = this.G; if (!G) return;
     if (kind === 'ans') this.feedback(answer(G, this.myId, payload));
     if (kind === 'loc') { const r = locate(G, this.myId, payload.lon, payload.lat); if (r) this.locFeedback(r); }
     if (kind === 'ready') setReady(G, this.myId);
+    if (kind === 'pass') passTurn(G, this.myId);
+    if (kind === 'next') requestNext(G, this.myId);
+    if (kind === 'skiploc') skipLocate(G, this.myId);
   },
   feedback(fb) {
     if (!fb || !fb.msg) return;
@@ -281,7 +291,7 @@ const App = {
     const age = Date.now() - this.vAt;
     // bandeau des joueurs
     $('#g-top').innerHTML = train ? this.trainTop(v, age) : v.players.map(p => {
-      const st = p.off ? '💤' : R.phase === 'reveal' ? (p.ready || p.kind === 'ai' ? '✓' : '…') : p.found ? `✔${p.found}` : p.locked ? '🔒' : p.loc ? '📍' : '';
+      const st = p.off ? '💤' : R.phase === 'reveal' ? (p.ready || p.kind === 'ai' ? '✓' : '…') : p.found ? `✔${p.found}` : p.loc ? '📍' : p.passed ? '⏭' : p.locked ? '🔒' : p.next ? '▶' : '';
       return `<div class="pchip ${p.id === v.me ? 'me' : ''}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}<span class="pos">${Math.min(p.pos, v.cfg.len)}/${v.cfg.len}</span><span class="st">${st}</span></div>`;
     }).join('');
     // plateau
@@ -307,18 +317,21 @@ const App = {
       if (!Board.onLocate) Board.askLocate((lon, lat) => this.act('loc', { lon, lat }));
     }
     // minuteur
-    const tot = R.phase === 'clues' ? v.cfg.delay * 1000 : R.phase === 'locate' ? LOCATE_MS : REVEAL_MS;
+    const tot = R.phase === 'clues' ? (R.fast ? SLOW_MS : v.cfg.delay * 1000) : R.phase === 'locate' ? LOCATE_MS : REVEAL_MS;
     const left = Math.max(0, (R.phase === 'clues' ? R.nextIn : R.endIn) - age);
     $('#g-timer').style.width = (R.phase === 'reveal' && train ? 0 : clamp(left / tot, 0, 1) * 100) + '%';
     $('#g-timer').className = R.phase === 'clues' && R.shown >= R.n ? 'last' : R.phase;
     // panneau : on ne le reconstruit que si quelque chose d'important change (sinon on perdrait la saisie)
-    const key = [v.round, R.phase, R.shown, !!R.mine, me.locked, R.filled.length, R.elim.length, !!R.myLoc, me.ready, v.phase].join('|');
+    const nReq = v.players.filter(p => p.next).length;
+    const key = [v.round, R.phase, R.shown, !!R.mine, me.locked, R.filled.length, R.elim.length, !!R.myLoc, me.ready, v.phase, R.passed, R.nextReq, nReq, R.fast].join('|');
     if (key !== this.panelKey) {
-      if (this.lastShown !== R.shown && R.phase === 'clues' && R.shown > 1) sfx('clue');
-      if (this.lastRound !== v.round) this.fbMsg = null;
+      if (this.lastShown !== R.shown && R.phase === 'clues' && R.shown > 1) sfx(R.fast ? 'tick' : 'clue');
+      const sameRound = this.lastRound === v.round;
+      if (!sameRound) this.fbMsg = null;
       this.panelKey = key; this.lastShown = R.shown; this.lastRound = v.round;
-      this.renderPanel(v, me);
+      this.renderPanel(v, me, sameRound);
     }
+    this.renderHeads(v);
     const tl = $('#g-tleft'); if (tl) tl.textContent = Math.ceil(left / 1000);
     this.renderFeed(v);
     // maîtrise : on retient le résultat de chaque pays joué
@@ -351,9 +364,24 @@ const App = {
     if (f.some(x => x.kind === 'found' && x.pid !== v.me)) sfx('tick');
   },
 
-  renderPanel(v, me) {
+  // petite tête de chaque joueur à côté de l'indice où il a trouvé
+  renderHeads(v) {
+    this.headsSeen = this.headsSeen || {};
+    for (const p of v.players) {
+      if (!p.found) continue;
+      const row = $(`#g-body .clue[data-n="${p.found}"] .who`);
+      if (!row || row.querySelector(`[data-p="${p.id}"]`)) continue;
+      const k = v.round + '|' + p.id, fresh = !this.headsSeen[k];
+      this.headsSeen[k] = true;
+      row.insertAdjacentHTML('beforeend', `<span class="head ${fresh ? 'pop' : ''}" data-p="${p.id}" style="background:${p.color}" title="${esc(p.name)}">${esc((p.name || '?')[0].toUpperCase())}</span>`);
+      if (fresh && p.id !== v.me) { const c = row.closest('.clue'); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+    }
+  },
+
+  renderPanel(v, me, sameRound) {
     const R = v.R, tgt = v.cfg.target, I = INFOS[tgt];
     const head = $('#g-head'), body = $('#g-body');
+    const old = $('#g-in'), keep = old && sameRound ? { v: old.value, f: document.activeElement === old } : null;
     Board.cancelLocate();
     if (R.phase === 'reveal') {
       head.innerHTML = ''; body.innerHTML = this.revealHTML(v); this.bindReveal(v);
@@ -372,17 +400,23 @@ const App = {
     for (let i = R.shown; i < R.n; i++) h += `<div class="clue hidden-clue"><span class="cn">${i + 1}</span><span class="ck">${INFOS[v.cfg.order[i]].icon} ${INFOS[v.cfg.order[i]].label}</span><span class="cv">?</span></div>`;
     h += '</div>';
     let a = '';
+    const waitTxt = R.fast ? '⏩ Les autres finissent en accéléré…' : 'On attend les autres…';
     if (R.phase === 'clues') {
-      if (R.mine) a = `<div class="done">✔ Trouvé à l'indice ${R.mine.k} : +${R.mine.pts}${R.mine.bonus ? ' +1 (premier !)' : ''}<br><small>On attend les autres…</small></div>
+      if (R.mine) a = `<div class="done">✔ Trouvé à l'indice ${R.mine.k} : +${R.mine.pts}${R.mine.bonus ? ' +1 (premier !)' : ''}<br><small>${waitTxt}</small></div>
         <div class="fb good" id="g-fb">${this.fbMsg && this.fbMsg.ok && this.fbMsg.msg !== 'Bravo !' ? esc(this.fbMsg.msg) : ''}</div>`;
+      else if (R.passed) a = `<div class="done passed">⏭ Vous avez passé.<br><small>${waitTxt}${v.mode === 'train' ? '' : ' Le rattrapage sur la carte reste possible.'}</small></div>`;
       else a = this.answerHTML(v, me);
     } else if (R.phase === 'locate') {
       a = R.mine ? '<div class="done">✔ Vous avez trouvé. Les autres essaient de situer le pays…</div>'
-        : R.myLoc ? '<div class="done">📍 Clic enregistré. Réponse dans un instant…</div>'
-        : `<div class="locate-ask">📍 <b>Rattrapage : situez-le !</b><br>Touchez la carte là où se trouve ce pays. À moins de 400 km : +1 case.</div>`;
+        : R.myLoc ? `<div class="done">${R.myLoc.skip ? '⏭ Rattrapage passé.' : '📍 Clic enregistré.'} Réponse dans un instant…</div>`
+        : `<div class="locate-ask">📍 <b>Rattrapage : situez-le !</b><br>Touchez la carte là où se trouve ce pays. À moins de 400 km : +1 case.
+            <div class="act-row"><button class="btn small" id="g-skiploc">⏭ Passer <kbd>Échap</kbd></button></div></div>`;
     }
     body.innerHTML = a + h;
     this.bindAnswer(v);
+    const ni = $('#g-in');
+    if (keep && ni && !ni.disabled) { ni.value = keep.v; if (keep.f) ni.focus(); }
+    const sk = $('#g-skiploc'); if (sk) sk.onclick = () => this.act('skiploc');
     if (v.mode === 'train' && R.phase === 'locate' && !R.mine && !R.myLoc) { body.insertAdjacentHTML('afterbegin', '<div id="t-locmap" class="t-locmap"></div>'); Board.init($('#t-locmap')); Board.askLocate((lon, lat) => this.act('loc', { lon, lat })); }
   },
   clueHTML(c, n, fresh) {
@@ -392,9 +426,23 @@ const App = {
     else if (c.key === 'drapeau') val = flagIMG(c.iso, 'flag clue-flag');
     else if (c.key === 'voisins') val = c.list.length ? `<div class="nb-list">${c.list.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '<i>Aucun pays frontalier</i>';
     else val = esc(c.txt);
-    return `<div class="clue ${fresh ? 'fresh' : ''} k-${c.key}"><span class="cn">${n}</span><span class="ck">${I.icon} ${I.label}</span><span class="cv">${val}</span></div>`;
+    return `<div class="clue ${fresh ? 'fresh' : ''} k-${c.key}" data-n="${n}"><span class="cn">${n}</span><span class="ck">${I.icon} ${I.label}</span><span class="cv">${val}</span><span class="who"></span></div>`;
+  },
+  // boutons « Indice suivant » et « Je passe »
+  actHTML(v) {
+    const R = v.R, last = R.shown >= R.n;
+    const searching = v.players.filter(p => p.kind !== 'ai' && !p.off && !p.found && !p.passed);
+    const asked = searching.filter(p => p.next).length;
+    const nextLbl = last ? '▶ Dernier indice' : R.nextReq ? `⏳ Attente des autres (${asked}/${searching.length})` : '▶ Indice suivant';
+    const kb = matchMedia('(pointer:fine)').matches;
+    return `<div class="act-row">
+      <button class="btn small" id="g-next" ${last || R.nextReq ? 'disabled' : ''}>${nextLbl}${kb && !last && !R.nextReq ? ' <kbd>→</kbd>' : ''}</button>
+      <button class="btn small" id="g-pass">⏭ Je passe${kb ? ' <kbd>Échap</kbd>' : ''}</button></div>`;
   },
   answerHTML(v, me) {
+    return this.answerCore(v, me) + this.actHTML(v);
+  },
+  answerCore(v, me) {
     const R = v.R, tgt = v.cfg.target, locked = me.locked;
     const lockMsg = locked ? `<div class="fb bad">🔒 ${R.shown < R.n ? 'Raté : prochain essai à l\'indice suivant.' : 'Plus d\'essai pour cette manche.'}</div>` : '';
     const fb = this.fbMsg && !locked ? `<div class="fb ${this.fbMsg.kind}" id="g-fb">${esc(this.fbMsg.msg)}</div>` : `<div class="fb" id="g-fb"></div>`;
@@ -418,12 +466,14 @@ const App = {
       const inp = $('#g-in'); if (inp && !inp.disabled && !matchMedia('(pointer:coarse)').matches) inp.focus();
     }
     $$('.qcm .opt').forEach(b => b.onclick = () => this.act('ans', { i: +b.dataset.i }));
+    const nx = $('#g-next'); if (nx) nx.onclick = () => this.act('next');
+    const ps = $('#g-pass'); if (ps) ps.onclick = () => this.act('pass');
   },
   revealHTML(v) {
     const R = v.R, c = BY[R.code];
     const rows = v.players.slice().sort((a, b) => (R.moves[b.id] || 0) - (R.moves[a.id] || 0)).map(p => {
       const r = R.res[p.id] || {};
-      const how = r.f ? `trouvé à l'indice ${r.f.k}${r.f.bonus ? ' · premier !' : ''}` : r.l ? (r.l.ok ? `situé à ${fmtInt(r.l.km)} km` : `raté (à ${fmtInt(r.l.km)} km)`) : 'pas trouvé';
+      const how = r.f ? `trouvé à l'indice ${r.f.k}${r.f.bonus ? ' · premier !' : ''}` : r.l && !r.l.skip ? (r.l.ok ? `situé à ${fmtInt(r.l.km)} km` : `raté (à ${fmtInt(r.l.km)} km)`) : p.passed || (r.l && r.l.skip) ? 'a passé' : 'pas trouvé';
       return `<li><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><span class="how">${how}</span><span class="mv">${R.moves[p.id] ? '+' + R.moves[p.id] : '0'}</span></li>`;
     }).join('');
     const me = v.players.find(p => p.id === v.me);
@@ -458,6 +508,7 @@ const App = {
         <div class="big-score">${me.pts} pts</div>
         <p>${me.nFound !== undefined ? '' : ''}${v.round} pays joués.</p>
         ${isRec ? '<p class="rec">🏆 Nouveau record !</p>' : old ? `<p class="muted">Record : ${old} pts</p>` : ''}
+        ${this.recapHTML(v)}
         <div class="row center"><button class="btn big primary" id="e-again">Recommencer</button><button class="btn big" id="e-prog">📈 Mes progrès</button><button class="btn big" id="e-home">Accueil</button></div>`;
     } else {
       const rank = v.players.slice().sort((a, b) => b.pos - a.pos || (a.id === v.winner ? -1 : b.id === v.winner ? 1 : 0));
@@ -466,21 +517,35 @@ const App = {
       h = `<h1>🏁 ${esc(w.name)} a bouclé le tour du monde !</h1>
         ${P ? `<p class="quip">${P.emoji} « ${esc(pick(P.win))} »</p>` : w.id === v.me ? '<p class="quip">Bravo, globe-trotteur !</p>' : ''}
         <ol class="podium">${rank.map((p, i) => `<li><span class="medal">${['🥇', '🥈', '🥉'][i] || i + 1 + '.'}</span><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><span class="mv">${Math.min(p.pos, v.cfg.len)}/${v.cfg.len}</span></li>`).join('')}</ol>
+        ${this.recapHTML(v)}
         <div class="row center">${NET.mode !== 'guest' ? '<button class="btn big primary" id="e-again">Revanche</button>' : '<span class="muted">L\'hôte peut relancer une revanche.</span>'}<button class="btn big" id="e-home">Accueil</button></div>`;
     }
     $('#e-body').innerHTML = h;
     this.go('end'); sfx('win');
     $('#e-home').onclick = () => { netClose(); this.G = null; this.V = null; this.go('home'); };
     const again = $('#e-again');
+    if (again && train && v.train.kind === 'rates') again.classList.add('hidden');   // « Réviser les ratés » fait office de recommencer
     if (again) again.onclick = () => train ? startTraining(v.train.kind, v.cfg) : this.backToLobby();
     const pr = $('#e-prog'); if (pr) pr.onclick = () => { App.progTarget = v.cfg.target; this.go('progress'); };
+    const rv = $('#e-rev'); if (rv) rv.onclick = () => { netClose(); startTraining('rates', v.cfg, this.missed); };
+  },
+  // récapitulatif : tous les pays joués, et ce que j'en ai fait
+  recapHTML(v) {
+    const H = v.hist || [];
+    if (!H.length) return '';
+    this.missed = H.filter(h => !h.r[v.me]).map(h => h.code);
+    return `<h3>📋 Récapitulatif</h3><ul class="recap">${H.map(h => {
+      const k = h.r[v.me], c = BY[h.code];
+      return `<li class="${k ? 'ok' : 'ko'}">${flagIMG(c.i, 'flag mini')}<span>${esc(c.n)}</span><b>${k ? `✔ indice ${k}` : '✘'}</b></li>`;
+    }).join('')}</ul>
+      ${this.missed.length ? `<button class="btn primary" id="e-rev">🔁 Réviser ${this.missed.length > 1 ? `les ${this.missed.length} pays ratés` : 'le pays raté'}</button>` : '<p class="rec">Aucun pays raté, chapeau !</p>'}`;
   },
 
   // ------------------------------------------------------------ entraînement
   renderTrain() {
     const cfg = this.trainCfg = this.trainCfg || JSON.parse(JSON.stringify(this.save.cfg));
     const mode = this.trainMode = this.trainMode || 'session';
-    $('#t-modes').innerHTML = `<h3>Mode</h3><div class="modes">${Object.entries(TRAIN_MODES).map(([k, m]) => {
+    $('#t-modes').innerHTML = `<h3>Mode</h3><div class="modes">${Object.entries(TRAIN_MODES).filter(([, m]) => !m.hidden).map(([k, m]) => {
       const r = this.save.rec[recKey(k, cfg)];
       return `<button class="mode ${k === mode ? 'on' : ''}" data-m="${k}"><b>${m.icon} ${m.label}</b><span>${m.desc}</span>${r ? `<em>Record : ${r} pts</em>` : ''}</button>`;
     }).join('')}</div>
@@ -498,6 +563,8 @@ const App = {
       <p><b>Avant la partie</b>, on choisit ce qu'il faut trouver (le nom, la capitale, le drapeau…) et l'ordre des 7 indices. Ensuite, rien ne change.</p>
       <p><b>Pendant une manche</b>, un indice tombe toutes les X secondes. Tout le monde répond en même temps. Plus vous trouvez tôt, plus vous avancez : 7 cases au 1er indice, 1 case au 7e, et +1 pour le premier à trouver.</p>
       <p><b>Un seul essai par indice :</b> une erreur vous bloque jusqu'à l'indice suivant.</p>
+      <p><b>▶ Indice suivant :</b> l'indice tombe tout de suite (en ligne, quand tous ceux qui cherchent encore l'ont demandé). <b>⏭ Je passe :</b> vous abandonnez ce pays. Quand plus aucun humain ne cherche, les IA finissent en accéléré.</p>
+      <p><b>Au clavier :</b> Entrée valide, → indice suivant, Échap pour passer, 1 à 4 pour les choix, Entrée pour continuer après la réponse.</p>
       <p><b>Chiffres</b> (population, superficie, altitude) : réponse validée à ±20 %.</p>
       <p><b>Fautes de frappe :</b> tolérées, et le jeu vous montre la bonne orthographe.</p>
       <p><b>Rattrapage :</b> si vous n'avez pas trouvé, touchez la carte là où se trouve le pays. À moins de 400 km : +1 case.</p>
@@ -524,9 +591,43 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#l-start').onclick = () => App.startFromLobby();
   $('#g-quit').onclick = () => App.quit();
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+  // ---------- raccourcis clavier (PC)
+  document.addEventListener('keydown', e => {
+    if (App.screen !== 'game' || !App.V || !$('#modal').classList.contains('hidden') || e.ctrlKey || e.altKey || e.metaKey) return;
+    const R = App.V.R, a = document.activeElement, inInput = a && a.id === 'g-in';
+    if (e.key === 'Escape') {
+      if (R.phase === 'clues' && $('#g-pass')) { e.preventDefault(); App.act('pass'); }
+      else if (R.phase === 'locate' && $('#g-skiploc')) { e.preventDefault(); App.act('skiploc'); }
+    } else if (e.key === 'ArrowRight' && R.phase === 'clues' && (!inInput || !a.value)) {
+      const b = $('#g-next'); if (b && !b.disabled) { e.preventDefault(); App.act('next'); }
+    } else if (e.key === 'Enter' && R.phase === 'reveal') {
+      const b = $('#g-ready'); if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    } else if (/^[1-4]$/.test(e.key) && R.phase === 'clues' && !inInput) {
+      const b = $(`.qcm .opt[data-i="${+e.key - 1}"]`); if (b && !b.disabled) { e.preventDefault(); b.click(); }
+    }
+  });
+
+  // ---------- nouveautés
+  $('#h-news').onclick = () => App.news();
+
+  // ---------- installation (PC et téléphone)
   let deferred = null;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('#h-install').classList.remove('hidden'); });
-  $('#h-install').onclick = () => { if (deferred) { deferred.prompt(); deferred = null; $('#h-install').classList.add('hidden'); } };
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (standalone()) $('#h-install').classList.add('hidden'); else $('#h-install').classList.remove('hidden');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
+  window.addEventListener('appinstalled', () => { deferred = null; $('#h-install').classList.add('hidden'); toast('Globe-Trotteur est installé !'); });
+  $('#h-install').onclick = async () => {
+    if (deferred) { deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; if (r && r.outcome === 'accepted') $('#h-install').classList.add('hidden'); return; }
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
+    const android = /Android/.test(ua), firefox = /Firefox/.test(ua);
+    modal(`<h2>📲 Installer Globe-Trotteur</h2>
+      <p>Une fois installé, le jeu s'ouvre comme une application, en plein écran, et l'entraînement marche même sans internet.</p>
+      ${ios ? '<p><b>Sur iPhone / iPad (Safari) :</b> touchez le bouton <b>Partager</b> (carré avec une flèche), puis <b>« Sur l\'écran d\'accueil »</b>.</p>'
+        : android ? '<p><b>Sur Android (Chrome) :</b> touchez le menu <b>⋮</b> en haut à droite, puis <b>« Installer l\'application »</b> (ou « Ajouter à l\'écran d\'accueil »).</p>'
+        : firefox ? '<p><b>Firefox</b> ne sait pas installer d\'application web sur ordinateur : ouvrez cette page dans <b>Chrome</b> ou <b>Edge</b>.</p>'
+        : '<p><b>Sur ordinateur (Chrome ou Edge) :</b> cliquez sur l\'icône d\'installation à droite de la barre d\'adresse (un petit écran avec une flèche), ou menu <b>⋮</b> → <b>« Installer Globe-Trotteur »</b>.</p>'}
+      <p class="hint">Si rien ne s'affiche, rechargez la page une fois puis réessayez.</p>`);
+  };
   const code = new URLSearchParams(location.search).get('code');
   if (code) $('#h-code').value = code.toUpperCase().slice(0, 4);
   App.go('home');

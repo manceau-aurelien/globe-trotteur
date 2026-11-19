@@ -4,6 +4,8 @@
    ===================================================================== */
 const COLORS = ['#e4572e', '#2a9d8f', '#e9c46a', '#8338ec', '#ff6fb5', '#3a86ff'];
 const LOCATE_KM = 400, LOCATE_MS = 12000, REVEAL_MS = 30000;
+// quand plus aucun humain ne cherche, les indices défilent vite… sauf quand une IA trouve
+const FAST_MS = 900, SLOW_MS = 2000;
 
 const PERSONAS = {
   gerard: {
@@ -49,7 +51,7 @@ function newGame(cfg, players, opts = {}) {
   const G = {
     cfg, mode: opts.mode || 'board', train: opts.train || null,
     players: players.map((p, i) => ({ ...p, color: p.color || COLORS[i % COLORS.length], pos: 0, pts: 0, nFound: 0 })),
-    pool, deck: shuffle(pool.slice()), round: 0, phase: 'round', R: null, feed: [], winner: null, seq: 0, startAt: Date.now(),
+    pool, deck: shuffle(pool.slice()), round: 0, phase: 'round', R: null, feed: [], winner: null, seq: 0, startAt: Date.now(), hist: [],
   };
   startRound(G);
   return G;
@@ -80,6 +82,7 @@ function startRound(G) {
     code, n: G.cfg.order.length, shown: 1, phase: 'clues', nextAt: now + G.cfg.delay * 1000, endAt: 0, started: now,
     opts: (G.cfg.target === 'forme' || G.cfg.target === 'drapeau') ? qcmOptions(code) : null,
     found: {}, lock: {}, filled: {}, elim: {}, loc: {}, ready: {}, ai: {}, first: null, moves: null, know: {},
+    pass: {}, nextReq: {}, fast: false, locFast: false,
   };
   for (const p of G.players) if (p.kind === 'ai') G.R.know[p.id] = aiKnows(p, code);
   aiOnClue(G);
@@ -98,12 +101,12 @@ function aiHazard(G, p) {
 }
 function aiKnows(p, code) { const P = PERSONAS[p.persona]; return Math.random() < P.know[BY[code].t]; }
 function aiOnClue(G) {
-  const R = G.R, now = Date.now(), win = G.cfg.delay * 1000;
+  const R = G.R, now = Date.now(), win = R.fast ? FAST_MS : G.cfg.delay * 1000;
   for (const p of G.players) {
     if (p.kind !== 'ai' || R.found[p.id]) continue;
     const h = aiHazard(G, p);
-    if (Math.random() < h) R.ai[p.id] = { at: now + rnd(0.15, 0.85) * win, ok: true };
-    else if (Math.random() < 0.3) R.ai[p.id] = { at: now + rnd(0.2, 0.8) * win, ok: false };
+    if (Math.random() < h) R.ai[p.id] = { at: now + rnd(0.15, 0.8) * win, ok: true };
+    else if (Math.random() < (R.fast ? 0.1 : 0.3)) R.ai[p.id] = { at: now + rnd(0.2, 0.8) * win, ok: false };
     else delete R.ai[p.id];
   }
 }
@@ -130,7 +133,34 @@ function markFound(G, p) {
   R.found[p.id] = { k: R.shown, pts, bonus, t: Date.now() - R.started };
   feed(G, `${p.name} a trouvé à l'indice ${R.shown} : +${pts}${bonus ? ' (+1 premier !)' : ''}`, p.id, 'found');
   if (p.kind === 'ai' && Math.random() < 0.45) quip(G, p, 'win');
+  if (R.fast && p.kind === 'ai') R.nextAt = Math.max(R.nextAt, Date.now() + SLOW_MS);   // on ralentit pour voir qui a trouvé
   G.dirty = true;
+}
+const isDone = (R, p) => !!(R.found[p.id] || R.pass[p.id]);
+
+// « Je passe » : le joueur abandonne ce pays (il garde le rattrapage, sauf en entraînement)
+function passTurn(G, pid) {
+  const R = G.R, p = pl(G, pid);
+  if (!p || G.phase !== 'round' || R.phase !== 'clues' || isDone(R, p)) return;
+  R.pass[pid] = true;
+  if (G.mode !== 'train') feed(G, `${p.name} passe.`, pid, 'wrong');
+  G.dirty = true;
+}
+// « Indice suivant » : l'indice tombe dès que tous les humains encore en course l'ont demandé
+function requestNext(G, pid) {
+  const R = G.R, p = pl(G, pid);
+  if (!p || G.phase !== 'round' || R.phase !== 'clues' || isDone(R, p) || R.shown >= R.n) return;
+  R.nextReq[pid] = true; G.dirty = true;
+}
+function skipLocate(G, pid) {
+  const R = G.R;
+  if (R.phase !== 'locate' || R.found[pid] || R.loc[pid]) return;
+  R.loc[pid] = { skip: true, ok: false }; G.dirty = true;
+}
+function nextClue(G, now) {
+  const R = G.R;
+  R.shown++; R.nextAt = now + (R.fast ? FAST_MS : G.cfg.delay * 1000); R.nextReq = {};
+  aiOnClue(G); G.dirty = true;
 }
 
 /* Une tentative de réponse. payload = {v: texte} | {i: index QCM}
@@ -139,6 +169,7 @@ function answer(G, pid, payload) {
   const R = G.R, p = pl(G, pid), c = BY[R.code], tgt = G.cfg.target;
   if (!p || G.phase !== 'round' || R.phase !== 'clues') return { msg: 'Trop tard pour cette manche.', kind: 'info' };
   if (R.found[pid]) return { msg: 'Vous avez déjà trouvé !', kind: 'info' };
+  if (R.pass[pid]) return { msg: 'Vous avez passé ce pays.', kind: 'info' };
   if (R.lock[pid] === R.shown) return { msg: R.shown < R.n ? 'Un essai par indice : attendez le suivant.' : 'Plus d\'essai pour cette manche.', kind: 'info' };
   const lock = msg => { R.lock[pid] = R.shown; G.dirty = true; feed(G, `${p.name} s'est trompé·e.`, pid, 'wrong'); return { ok: false, msg, kind: 'bad', locked: true }; };
   const win = (msg, extra) => { markFound(G, p); return { ok: true, msg, kind: 'good', ...extra }; };
@@ -207,13 +238,24 @@ function tick(G) {
   if (G.train && G.train.endAt && now >= G.train.endAt && R.phase !== 'reveal') { endTraining(G); return; }
   if (R.phase === 'clues') {
     aiRun(G, now);
-    if (players.every(p => R.found[p.id])) return endClues(G);
+    if (players.every(p => isDone(R, p))) return endClues(G);
+    const searching = players.filter(p => p.kind !== 'ai' && !isDone(R, p));
+    if (!searching.length && !R.fast) {
+      // plus aucun humain ne cherche : accéléré
+      R.fast = true; R.nextAt = Math.min(R.nextAt, now + FAST_MS);
+      for (const id in R.ai) R.ai[id].at = Math.min(R.ai[id].at, now + rnd(200, 700));
+      G.dirty = true;
+    } else if (searching.length && R.shown < R.n && searching.every(p => R.nextReq[p.id])) return nextClue(G, now);
     if (now >= R.nextAt) {
-      if (R.shown < R.n) { R.shown++; R.nextAt = now + G.cfg.delay * 1000; aiOnClue(G); G.dirty = true; }
+      if (R.shown < R.n) nextClue(G, now);
       else endClues(G);
     }
   } else if (R.phase === 'locate') {
     const losers = players.filter(p => !R.found[p.id]);
+    if (!R.locFast && losers.every(p => p.kind === 'ai' || R.loc[p.id])) {
+      R.locFast = true;
+      for (const id in R.ai) R.ai[id].at = Math.min(R.ai[id].at, now + rnd(300, 1000));
+    }
     for (const p of losers) if (p.kind === 'ai' && !R.loc[p.id] && R.ai[p.id] && now >= R.ai[p.id].at) {
       const ok = R.ai[p.id].ok, c = BY[R.code];
       const km = ok ? rnd(0, 300) : rnd(500, 3000), ang = rnd(0, 6.28);
@@ -231,6 +273,9 @@ function endClues(G) {
   const losers = G.players.filter(p => active(G, p) && !R.found[p.id]);
   R.ai = {};
   if (!losers.length) return reveal(G);
+  // en entraînement, passer mène directement à la réponse
+  if (G.mode === 'train') for (const p of losers) if (R.pass[p.id]) R.loc[p.id] = { skip: true, ok: false };
+  if (losers.every(p => R.loc[p.id])) return reveal(G);
   R.phase = 'locate'; R.endAt = now + LOCATE_MS;
   const c = BY[R.code];
   for (const p of losers) if (p.kind === 'ai') {
@@ -250,6 +295,7 @@ function reveal(G) {
     if (G.mode === 'board') p.pos += mv;
     if (p.kind === 'ai' && !f && !(l && l.ok) && Math.random() < 0.35) quip(G, p, 'lost');
   }
+  G.hist.push({ code: R.code, r: Object.fromEntries(G.players.map(p => [p.id, R.found[p.id] ? R.found[p.id].k : 0])) });
   if (G.mode === 'board') {
     const done = G.players.filter(p => p.pos >= G.cfg.len);
     if (done.length) {
@@ -286,7 +332,7 @@ function view(G, pid) {
     cfg: G.cfg, train: G.train ? { kind: G.train.kind, rounds: G.train.rounds, endIn: G.train.endAt ? Math.max(0, G.train.endAt - now) : 0 } : null,
     players: G.players.map(p => ({ id: p.id, name: p.name, kind: p.kind, persona: p.persona, color: p.color, pos: p.pos, pts: p.pts, off: !!p.off,
       found: R.found[p.id] ? R.found[p.id].k : 0, locked: R.lock[p.id] === R.shown, loc: !!R.loc[p.id], ready: !!R.ready[p.id],
-      nFilled: (R.filled[p.id] || []).length })),
+      nFilled: (R.filled[p.id] || []).length, passed: !!R.pass[p.id], next: !!R.nextReq[p.id] })),
     feed: G.feed.slice(-8),
     R: {
       round: G.round, phase: R.phase, shown: R.shown, n: R.n,
@@ -297,8 +343,10 @@ function view(G, pid) {
       filled: (R.filled[pid] || []).map(b => BY[b].n),
       elim: R.elim[pid] || [],
       mine: R.found[pid] || null, myLoc: R.loc[pid] || null,
+      fast: R.fast, passed: !!R.pass[pid], nextReq: !!R.nextReq[pid],
     },
   };
+  if (G.phase === 'end') v.hist = G.hist;
   if (R.phase === 'reveal' || G.phase === 'end') {
     v.R.code = R.code;
     v.R.moves = R.moves;

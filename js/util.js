@@ -2,7 +2,21 @@
 /* =====================================================================
    OUTILS — données, normalisation des réponses, chiffres, formats
    ===================================================================== */
-const VERSION = 1;
+const VERSION = 2;           // protocole réseau : à augmenter si les messages changent
+// Nouveautés affichées sur l'accueil (la plus récente en premier)
+const CHANGELOG = [
+  { v: '1.1', date: '19 novembre 2026', items: [
+    '▶ Bouton « Indice suivant » : faites tomber l\'indice sans attendre (en ligne, quand tout le monde l\'a demandé).',
+    '⏭ Bouton « Je passe » quand vous séchez. En entraînement, on passe directement à la réponse.',
+    '⏩ Contre les IA : une fois que vous avez trouvé, les indices défilent en accéléré et ralentissent quand une IA trouve.',
+    '🙂 Sur chaque indice, la tête de ceux qui ont trouvé à cet indice.',
+    '⌨️ Raccourcis clavier : Entrée valide, → indice suivant, Échap pour passer, 1 à 4 pour les choix.',
+    '📋 Récapitulatif en fin de partie et révision des pays ratés en un clic.',
+    '📲 Installation facilitée sur PC et téléphone.',
+  ] },
+  { v: '1.0', date: '19 novembre 2026', items: ['Première version : plateau tour du monde, 8 cibles, 3 IA, jeu en ligne, entraînement et progrès.'] },
+];
+const APP_VERSION = CHANGELOG[0].v;
 const BY = {};
 for (const c of COUNTRIES) BY[c.c] = c;
 

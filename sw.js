@@ -1,10 +1,10 @@
 /* Globe-Trotteur — fonctionne hors ligne (solo et entraînement) */
-const CACHE = 'globe-trotteur-v1';
+const CACHE = 'globe-trotteur-v1.1';
 const CORE = [
   './', 'index.html', 'manifest.json', 'css/style.css',
   'data/countries.js', 'data/shapes.js', 'data/geo.js', 'data/world.js',
   'js/util.js', 'js/engine.js', 'js/board.js', 'js/net.js', 'js/train.js', 'js/ui.js',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png',
 ];
 importScripts('data/countries.js');   // liste des drapeaux à garder hors ligne
 self.addEventListener('install', e => {

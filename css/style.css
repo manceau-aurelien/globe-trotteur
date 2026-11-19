@@ -262,3 +262,37 @@ body[data-screen="game"] { overflow: hidden; }
   .lobby-foot { flex-direction: column; align-items: stretch; }
   .lobby-foot .btn { width: 100%; }
 }
+
+/* ---------- v1.1 : passer, indice suivant, têtes, récap, nouveautés ---------- */
+.clue { grid-template-columns: 24px 130px 1fr auto; }
+.clue.k-forme, .clue.k-drapeau { grid-template-columns: 24px 130px 1fr auto; }
+.who { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; max-width: 92px; }
+.head { width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: .72rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.head.pop { animation: headpop .7s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes headpop { 0% { transform: scale(0) rotate(-90deg); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.clue.flash { animation: rowflash 1.1s ease-out; }
+@keyframes rowflash { 0% { background: #ffe9a8; box-shadow: 0 0 0 4px rgba(233, 196, 106, .55); } 100% { background: #fff; } }
+.act-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.act-row .btn { flex: 1; white-space: nowrap; }
+kbd { font: 600 .72rem system-ui; background: var(--line); border-radius: 4px; padding: 0 5px; margin-left: 4px; color: var(--muted); }
+.done.passed { background: #f1ede2; color: var(--muted); }
+.locate-ask .act-row { justify-content: center; }
+.locate-ask .act-row .btn { flex: 0 1 auto; }
+.recap { list-style: none; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 5px; text-align: left; max-height: 260px; overflow-y: auto; }
+.recap li { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: .9rem; }
+.recap li span { flex: 1; }
+.recap li.ok b { color: var(--good); font-size: .8rem; }
+.recap li.ko b { color: var(--bad); }
+.flag.mini { height: 16px; border-radius: 2px; }
+.news-btn { position: absolute; top: 14px; right: 14px; font-size: 1.5rem; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .25); border-radius: 12px; padding: 4px 9px; cursor: pointer; }
+.news-btn .badge { display: none; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--sea2); }
+.news-btn.unseen .badge { display: block; animation: pulse 1.4s ease-in-out infinite; }
+#s-home { position: relative; }
+.ver { margin-top: 14px; font-size: .75rem; opacity: .5; }
+.news { padding-left: 20px; }
+.news li { margin: 5px 0; }
+@media (max-width: 860px) {
+  .clue, .clue.k-forme, .clue.k-drapeau { grid-template-columns: 22px 92px 1fr auto; }
+  .who { max-width: 50px; }
+  .head { width: 20px; height: 20px; font-size: .68rem; }
+}

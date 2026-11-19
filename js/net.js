@@ -74,6 +74,9 @@ function hostData(c, m) {
   if (m.t === 'ans') { const fb = answer(G, pid, m.p || {}); send(c, { t: 'fb', fb }); }
   else if (m.t === 'loc') { const r = locate(G, pid, +m.lon, +m.lat); if (r) send(c, { t: 'locfb', r }); }
   else if (m.t === 'ready') setReady(G, pid);
+  else if (m.t === 'pass') passTurn(G, pid);
+  else if (m.t === 'next') requestNext(G, pid);
+  else if (m.t === 'skiploc') skipLocate(G, pid);
 }
 function hostLost(c) {
   if (!c.pid) return;
