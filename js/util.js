@@ -5,6 +5,10 @@
 const VERSION = 2;           // protocole réseau : à augmenter si les messages changent
 // Nouveautés affichées sur l'accueil (la plus récente en premier)
 const CHANGELOG = [
+  { v: '1.3', date: '2 décembre 2026', items: [
+    '🔥 Nouveau mode Survie (inspiré de Géo Survivor) : explorez le globe frontière par frontière avec 3 flammes, terres englouties, liaisons maritimes et Indice de Convergence.',
+    '⚙️ Deux modes expliqués dès le départ : Jeu Normal (règles classiques, prêt en 1 clic) et Jeu Expert (cibles Pays/Capitales/Drapeaux/Mixte, aides par lettres ou indices Globe-Trotteur, essais, compte à rebours et filtres).',
+  ] },
   { v: '1.2', date: '19 novembre 2026', items: [
     '🗺️ La carte reste visible pendant les indices : on suit le plateau et les pions tout au long de la manche.',
   ] },

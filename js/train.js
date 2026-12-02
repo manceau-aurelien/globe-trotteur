@@ -66,6 +66,7 @@ function renderProgress(target) {
   const good = seen.filter(c => M[c].m >= 0.75).length, weak = seen.filter(c => M[c].m < 0.5).length;
   const weakL = weakList(target).slice(0, 15);
   const recs = Object.entries(App.save.rec || {}).filter(([k]) => k.split('|')[1] === target);
+  const svRecs = Object.entries(App.save.surviveRec || {});
   const body = $('#p-body');
   body.innerHTML = `
     <div class="card">
@@ -85,6 +86,8 @@ function renderProgress(target) {
         <button class="btn primary" id="p-rev">Réviser mes bêtes noires</button>` : '<p class="muted">Rien à signaler pour l\'instant. Jouez, et les pays ratés apparaîtront ici.</p>'}
       <h3>🏆 Records</h3>
       ${recs.length ? `<ul class="recs">${recs.map(([k, v]) => { const [kind, , zone, list] = k.split('|'); return `<li>${TRAIN_MODES[kind] ? TRAIN_MODES[kind].icon + ' ' + TRAIN_MODES[kind].label : kind} · ${zone} · ${LISTS[list] ? LISTS[list].label : list} : <b>${v} pts</b></li>`; }).join('')}</ul>` : '<p class="muted">Aucun record pour l\'instant.</p>'}
+      <h3>🔥 Records Mode Survie</h3>
+      ${svRecs.length ? `<ul class="recs">${svRecs.map(([k, r]) => `<li>${esc(surviveRecTitle(k))} : <b>${r.bestDiscovered} pays</b> (série ${r.bestStreak})</li>`).join('')}</ul>` : '<p class="muted">Aucune expédition terminée pour l\'instant.</p>'}
     </div>`;
   $$('#p-tg .chip').forEach(b => b.onclick = () => renderProgress(b.dataset.k));
   const rev = $('#p-rev');

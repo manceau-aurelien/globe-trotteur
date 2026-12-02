@@ -9,6 +9,7 @@ function loadSave() {
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { }
   s.token = s.token || Math.random().toString(36).slice(2) + Date.now().toString(36);
   s.m = s.m || {}; s.rec = s.rec || {};
+  s.surviveRec = s.surviveRec || {}; s.surviveCfg = s.surviveCfg || null;
   s.cfg = fixOrder(Object.assign(defaultCfg(), s.cfg || {}));
   if (s.sound == null) s.sound = true;
   return s;
@@ -17,12 +18,14 @@ function saveApp() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(App.sav
 
 // ---------------------------------------------------------------- petits outils d'interface
 function toast(msg, bad) {
+  const host = $('#toasts');
+  while (host.children.length >= 2) host.firstChild.remove();
   const t = document.createElement('div');
   t.className = 'toast' + (bad ? ' bad' : '');
   t.textContent = msg;
-  $('#toasts').appendChild(t);
-  setTimeout(() => t.classList.add('out'), 3800);
-  setTimeout(() => t.remove(), 4400);
+  host.appendChild(t);
+  setTimeout(() => t.classList.add('out'), 3200);
+  setTimeout(() => t.remove(), 3800);
 }
 function modal(html, onBind) {
   $('#modal-box').innerHTML = html + '<button class="btn modal-x" id="modal-x">Fermer</button>';
@@ -97,6 +100,7 @@ const App = {
     if (s === 'home') this.renderHome();
     if (s === 'train') this.renderTrain();
     if (s === 'progress') renderProgress();
+    if (s === 'survive-cfg') Survive.renderSetup();
     window.scrollTo(0, 0);
   },
 
@@ -569,6 +573,10 @@ const App = {
       <p><b>Fautes de frappe :</b> tolérées, et le jeu vous montre la bonne orthographe.</p>
       <p><b>Rattrapage :</b> si vous n'avez pas trouvé, touchez la carte là où se trouve le pays. À moins de 400 km : +1 case.</p>
       <p><b>La carte</b> n'a ni frontières ni noms : elle ne donne aucun indice, vous pouvez la regarder pendant que vous cherchez.</p>
+      <hr>
+      <h3>🔥 Mode Survie</h3>
+      <p><b>Le principe :</b> partez d'un pays et illuminez la carte de proche en proche (frontières terrestres et liaisons maritimes).</p>
+      <p><b>Normal vs Expert :</b> en <b>Normal</b>, tout est réglé comme dans Géo Survivor (3 flammes avec aide par lettres, éclaireur englouti pour 10 pays au 3<sup>e</sup> échec, Indice de Convergence tous les 5 pays). En <b>Expert</b>, vous configurez la cible (Pays, Capitales, Drapeaux ou Mixte), le style d'aide (Lettres ou Indices Globe-Trotteur), les essais, le compte à rebours, la zone et les liaisons maritimes.</p>
       <p class="hint">Sources : cartes Natural Earth (domaine public) ; pays, capitales et frontières : mledoze/countries (ODbL) ;
       drapeaux : flag-icons (MIT) ; population : Banque mondiale (CC BY 4.0) ; points culminants : Wikipédia (CC BY-SA).</p>`);
   },
@@ -587,12 +595,23 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#h-name').addEventListener('change', e => { App.save.name = e.target.value.trim().slice(0, 16); saveApp(); });
   $('#h-sound').onclick = () => { App.save.sound = !App.save.sound; saveApp(); App.renderHome(); sfx('good'); };
   $('#h-rules').onclick = () => App.rules();
+  const scRules = $('#sc-rules'); if (scRules) scRules.onclick = () => App.rules();
   $('#l-back').onclick = () => { netClose(); App.go('home'); };
   $('#l-start').onclick = () => App.startFromLobby();
   $('#g-quit').onclick = () => App.quit();
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   // ---------- raccourcis clavier (PC)
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) { closeModal(); return; }
+    if (App.screen === 'survive' && $('#modal').classList.contains('hidden') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const a = document.activeElement, inInput = a && a.id === 'sv-guess-in';
+      if (e.key === 'ArrowRight' && (!inInput || !a.value)) { e.preventDefault(); Survive.selectNextFrontier(false); }
+      else if (e.key === 'Enter' && !inInput) {
+        const b = $('#sv-explore-nb') || $('#sv-next-fr');
+        if (b) { e.preventDefault(); b.click(); }
+      }
+      return;
+    }
     if (App.screen !== 'game' || !App.V || !$('#modal').classList.contains('hidden') || e.ctrlKey || e.altKey || e.metaKey) return;
     const R = App.V.R, a = document.activeElement, inInput = a && a.id === 'g-in';
     if (e.key === 'Escape') {
